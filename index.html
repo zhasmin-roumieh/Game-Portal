@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>District Play — Wolfsburg</title>
+  <style>
+    /* ============================================
+       RESET & BASE
+    ============================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --amber:        #f59e0b;
+      --amber-glow:   rgba(245, 158, 11, 0.45);
+      --amber-dim:    rgba(245, 158, 11, 0.12);
+      --blue:         #818cf8;
+      --purple:       #7c3aed;
+      --blue-glow:    rgba(129, 140, 248, 0.45);
+      --purple-glow:  rgba(124, 58, 237, 0.3);
+      --bg:           #07070f;
+      --fg:           #f0eff8;
+      --fg-dim:       rgba(240, 239, 248, 0.45);
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: 'Georgia', 'Times New Roman', serif;
+    }
+
+    /* Scanlines — cinematic texture */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        0deg, transparent, transparent 3px,
+        rgba(0,0,0,0.04) 3px, rgba(0,0,0,0.04) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    .screen {
+      position: fixed; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      transition: opacity 1.1s ease;
+    }
+    .screen.out { opacity: 0; pointer-events: none; z-index: -1; }
+
+    /* ============================================
+       TRANSITION FLASH
+    ============================================ */
+    #flash {
+      position: fixed; inset: 0;
+      background: var(--bg);
+      z-index: 5000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.7s ease;
+    }
+    #flash.on { opacity: 1; pointer-events: all; }
+
+    /* ============================================
+       STATE 1 — NOBODY ONLINE (AMBER)
+    ============================================ */
+    #s-nobody {
+      background: radial-gradient(ellipse at 50% 60%, #120d00 0%, var(--bg) 65%);
+    }
+    /* Edge amber halos */
+    #s-nobody::before {
+      content: '';
+      position: fixed; inset: 0;
+      background:
+        radial-gradient(ellipse at 0% 50%,   rgba(245,158,11,0.07) 0%, transparent 55%),
+        radial-gradient(ellipse at 100% 50%,  rgba(245,158,11,0.07) 0%, transparent 55%),
+        radial-gradient(ellipse at 50% 100%,  rgba(245,158,11,0.06) 0%, transparent 55%);
+      pointer-events: none;
+    }
+
+    /* ---- Slideshow ---- */
+    .slideshow {
+      position: relative;
+      width: min(480px, 88vw);
+      height: min(360px, 54vw);
+      min-height: 200px;
+    }
+
+    .slide {
+      position: absolute; inset: 0;
+      opacity: 0;
+      transition: opacity 2.2s ease;
+    }
+    .slide.on { opacity: 1; }
+
+    .slide-photo {
+      width: 100%; height: 100%;
+      filter: grayscale(100%) contrast(1.15) brightness(0.75);
+      overflow: hidden;
+    }
+    /* Vignette */
+    .slide-photo::after {
+      content: '';
+      position: absolute; inset: 0;
+      background: radial-gradient(ellipse at center, transparent 35%, rgba(0,0,0,0.8) 100%);
+    }
+
+    /* Individual atmospheric backgrounds */
+    .p1 { background: linear-gradient(170deg,#2a2a2a 0%,#111 40%,#3a3a3a 70%,#111 100%); }
+    .p2 { background: radial-gradient(ellipse at 50% 80%,#404040 0%,#1a1a1a 60%); }
+    .p3 { background: linear-gradient(135deg,#111 0%,#383838 50%,#111 100%); }
+    .p4 { background: radial-gradient(ellipse at 30% 60%,#444 0%,#1c1c1c 50%), radial-gradient(ellipse at 75% 40%,#333 0%,#0a0a0a 60%); }
+    .p5 { background: linear-gradient(180deg,#0d0d0d 0%,#3a3a3a 35%,#2a2a2a 65%,#0d0d0d 100%); }
+
+    /* Figure silhouettes (CSS) */
+    .fig {
+      position: absolute;
+      background: #0a0a0a;
+      bottom: 28%;
+    }
+    .fig-1 { left: 46%; width: 11px; height: 44px;
+      clip-path: polygon(30% 0%,70% 0%,70% 35%,88% 100%,60% 100%,50% 68%,40% 100%,12% 100%,30% 35%); }
+    .fig-2 { left: 38%; width: 10px; height: 40px;
+      clip-path: polygon(30% 0%,70% 0%,70% 35%,88% 100%,60% 100%,50% 68%,40% 100%,12% 100%,30% 35%); }
+    .fig-2b { left: 54%; width: 9px; height: 38px;
+      clip-path: polygon(30% 0%,70% 0%,70% 35%,88% 100%,60% 100%,50% 68%,40% 100%,12% 100%,30% 35%); }
+    .fig-3 { left: 50%; width: 10px; height: 42px;
+      clip-path: polygon(30% 0%,70% 0%,70% 35%,88% 100%,60% 100%,50% 68%,40% 100%,12% 100%,30% 35%); }
+
+    /* Amber photo frame */
+    .slide-frame {
+      position: absolute; inset: -3px;
+      border: 1px solid rgba(245,158,11,0.25);
+      box-shadow: 0 0 40px rgba(245,158,11,0.12), inset 0 0 40px rgba(0,0,0,0.4);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .slide-caption {
+      position: absolute; bottom: 10px; left: 12px; right: 12px;
+      font-size: 0.65rem;
+      color: rgba(245,158,11,0.45);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      z-index: 20;
+    }
+
+    /* ---- Nobody text ---- */
+    .nobody-text { margin-top: 2.8rem; text-align: center; }
+
+    .nobody-text h1 {
+      font-size: clamp(1.1rem, 3vw, 1.7rem);
+      font-weight: normal;
+      color: var(--amber);
+      letter-spacing: 0.05em;
+      line-height: 1.5;
+      text-shadow: 0 0 25px var(--amber-glow);
+      animation: amberpulse 4s ease-in-out infinite;
+    }
+    @keyframes amberpulse {
+      0%,100% { text-shadow: 0 0 20px var(--amber-glow); opacity: 0.85; }
+      50%      { text-shadow: 0 0 50px var(--amber-glow), 0 0 90px rgba(245,158,11,0.2); opacity: 1; }
+    }
+
+    .nobody-tag {
+      margin-top: 1.6rem;
+      font-size: 0.68rem;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: rgba(245,158,11,0.3);
+      animation: blink 3s ease-in-out infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:0.3} 50%{opacity:0.7} }
+
+    /* ---- Enter button ---- */
+    .enter-btn {
+      position: fixed; bottom: 2.5rem; left: 50%; transform: translateX(-50%);
+      background: transparent;
+      border: 1px solid rgba(245,158,11,0.25);
+      color: rgba(245,158,11,0.45);
+      padding: 0.55rem 2rem;
+      font-size: 0.68rem; letter-spacing: 0.28em; text-transform: uppercase;
+      cursor: pointer; font-family: inherit;
+      transition: all 0.35s ease;
+      white-space: nowrap;
+    }
+    .enter-btn:hover {
+      border-color: var(--amber);
+      color: var(--amber);
+      box-shadow: 0 0 24px rgba(245,158,11,0.28);
+    }
+
+    /* ============================================
+       STATE 2 — SOMEONE ONLINE (BLUE-PURPLE)
+    ============================================ */
+    #s-online {
+      background: radial-gradient(ellipse at 50% 40%, #08061a 0%, var(--bg) 70%);
+    }
+    #s-online::before {
+      content: '';
+      position: fixed; inset: 0;
+      background:
+        radial-gradient(ellipse at 0% 50%,   rgba(124,58,237,0.09) 0%, transparent 55%),
+        radial-gradient(ellipse at 100% 50%,  rgba(129,140,248,0.09) 0%, transparent 55%),
+        radial-gradient(ellipse at 50% 0%,    rgba(124,58,237,0.07) 0%, transparent 55%);
+      pointer-events: none;
+    }
+
+    /* Sub-screens */
+    .sub {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 2rem 1.5rem;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.7s ease;
+      overflow-y: auto;
+    }
+    .sub.on { opacity: 1; pointer-events: all; }
+
+    /* ---- Typography helpers ---- */
+    .glow-h {
+      font-size: clamp(1.4rem, 4vw, 2.4rem);
+      font-weight: normal;
+      color: var(--blue);
+      text-shadow: 0 0 30px var(--blue-glow);
+      letter-spacing: 0.06em;
+      text-align: center;
+      margin-bottom: 0.4rem;
+    }
+    .glow-sub {
+      font-size: clamp(0.8rem, 1.8vw, 0.95rem);
+      color: var(--fg-dim);
+      letter-spacing: 0.1em;
+      text-align: center;
+      margin-bottom: 2.2rem;
+    }
+
+    /* ---- WELCOME ---- */
+    .player-card {
+      border: 1px solid rgba(129,140,248,0.28);
+      padding: 1.4rem 2rem;
+      max-width: 400px; width: 100%;
+      text-align: center;
+      box-shadow: 0 0 40px rgba(124,58,237,0.18), inset 0 0 20px rgba(124,58,237,0.04);
+      margin-bottom: 2.2rem;
+      animation: bpulse 4s ease-in-out infinite;
+    }
+    @keyframes bpulse {
+      0%,100% { box-shadow: 0 0 35px rgba(124,58,237,0.18); }
+      50%      { box-shadow: 0 0 70px rgba(124,58,237,0.38); }
+    }
+    .p-district {
+      font-size: 0.65rem; letter-spacing: 0.3em; text-transform: uppercase;
+      color: var(--blue); margin-bottom: 0.4rem;
+    }
+    .p-name {
+      font-size: 1.35rem; color: var(--fg); margin-bottom: 0.7rem;
+    }
+    .p-intro {
+      font-size: 0.88rem; color: var(--fg-dim);
+      font-style: italic; line-height: 1.65;
+    }
+
+    /* ---- BUTTONS ---- */
+    .btn {
+      background: transparent;
+      border: 1px solid rgba(129,140,248,0.35);
+      color: var(--blue);
+      padding: 0.72rem 2.2rem;
+      font-size: 0.72rem; letter-spacing: 0.28em; text-transform: uppercase;
+      cursor: pointer; font-family: inherit;
+      transition: all 0.3s ease;
+    }
+    .btn:hover {
+      border-color: var(--blue);
+      box-shadow: 0 0 22px rgba(129,140,248,0.28);
+      background: rgba(129,140,248,0.07);
+    }
+    .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    /* ---- AGE SELECTION ---- */
+    .age-list {
+      display: flex; flex-direction: column; gap: 0.9rem;
+      width: 100%; max-width: 340px;
+    }
+    .age-btn {
+      background: transparent;
+      border: 1px solid rgba(129,140,248,0.22);
+      color: var(--fg);
+      padding: 1rem 1.4rem;
+      font-size: 0.95rem; font-family: inherit;
+      cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center;
+      transition: all 0.3s ease; letter-spacing: 0.04em;
+    }
+    .age-btn:hover {
+      border-color: var(--blue);
+      background: rgba(129,140,248,0.08);
+      box-shadow: 0 0 18px rgba(129,140,248,0.18);
+      transform: translateX(5px);
+    }
+    .age-tag { font-size: 0.62rem; letter-spacing: 0.22em; text-transform: uppercase; color: var(--blue); }
+
+    /* ---- GAME WRAPPER ---- */
+    #s-game { padding-top: 1.5rem; }
+    .game-label {
+      font-size: 0.65rem; letter-spacing: 0.32em; text-transform: uppercase;
+      color: var(--blue); margin-bottom: 2.2rem; text-align: center;
+    }
+
+    /* ---- WYR ---- */
+    .q-card { max-width: 580px; width: 100%; text-align: center; }
+    .q-prog {
+      font-size: 0.62rem; letter-spacing: 0.22em; text-transform: uppercase;
+      color: var(--fg-dim); margin-bottom: 1.2rem;
+    }
+    .q-text {
+      font-size: clamp(1rem, 2.5vw, 1.4rem);
+      color: var(--fg); line-height: 1.55; margin-bottom: 2.2rem;
+    }
+
+    .wyr-opts {
+      display: flex; flex-direction: column; gap: 0.9rem;
+    }
+    @media(min-width:540px) {
+      .wyr-opts { flex-direction: row; gap: 1.2rem; }
+    }
+    .wyr-opt {
+      flex: 1;
+      background: transparent;
+      border: 1px solid rgba(129,140,248,0.22);
+      color: var(--fg);
+      padding: 1.1rem 1.3rem;
+      font-size: 0.9rem; font-family: inherit;
+      cursor: pointer; line-height: 1.45;
+      min-height: 76px;
+      display: flex; align-items: center; justify-content: center;
+      text-align: center;
+      transition: all 0.3s ease;
+    }
+    .wyr-opt:hover:not(.locked) {
+      border-color: var(--blue);
+      background: rgba(129,140,248,0.09);
+      box-shadow: 0 0 18px rgba(129,140,248,0.18);
+    }
+    .wyr-opt.chosen {
+      border-color: var(--blue);
+      background: rgba(129,140,248,0.14);
+      box-shadow: 0 0 28px rgba(129,140,248,0.28);
+    }
+    .wyr-opt.locked { cursor: default; }
+    .wyr-div { color: var(--fg-dim); font-size: 0.8rem; padding: 0.3rem 0; }
+
+    .waiting {
+      margin-top: 1.4rem;
+      font-size: 0.7rem; letter-spacing: 0.22em; text-transform: uppercase;
+      color: var(--blue);
+      animation: blink 1.4s ease-in-out infinite;
+    }
+    .hidden { display: none !important; }
+
+    /* ---- REVEAL ---- */
+    .reveal-wrap { display: none; flex-direction: column; gap: 1.3rem; max-width: 580px; width: 100%; margin-top: 0.8rem; }
+    .reveal-wrap.show { display: flex; }
+
+    .reveal-row { display: flex; gap: 0.9rem; }
+    @media(max-width:480px) { .reveal-row { flex-direction: column; } }
+
+    .rc {
+      flex: 1;
+      border: 1px solid rgba(129,140,248,0.2);
+      padding: 1rem 1.2rem;
+      animation: slideUp 0.45s ease forwards;
+    }
+    .rc.you  { border-color: rgba(129,140,248,0.5); background: rgba(129,140,248,0.07); }
+    .rc.them { border-color: rgba(139,92,246,0.5);  background: rgba(139,92,246,0.07); }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .rl { font-size: 0.58rem; letter-spacing: 0.28em; text-transform: uppercase; margin-bottom: 0.4rem; }
+    .rl.you  { color: var(--blue); }
+    .rl.them { color: #a78bfa; }
+    .ra { font-size: 0.92rem; color: var(--fg); line-height: 1.4; }
+
+    .insight {
+      font-size: 0.8rem; color: var(--fg-dim);
+      font-style: italic; text-align: center;
+      opacity: 0; transition: opacity 0.6s ease 0.4s;
+    }
+    .insight.show { opacity: 1; }
+
+    /* ---- ADULT GAME ---- */
+    .loc-card { max-width: 560px; width: 100%; text-align: center; }
+    .loc-name {
+      font-size: clamp(1.3rem, 3.5vw, 2rem);
+      color: var(--fg); letter-spacing: 0.06em; margin-bottom: 0.5rem;
+    }
+    .loc-prompt { font-size: 0.82rem; color: var(--fg-dim); font-style: italic; margin-bottom: 2rem; }
+
+    .loc-input {
+      background: transparent; border: none;
+      border-bottom: 1px solid rgba(129,140,248,0.4);
+      color: var(--fg); font-size: 1.5rem; font-family: inherit;
+      width: 100%; max-width: 380px;
+      text-align: center; padding: 0.4rem 0;
+      outline: none; transition: border-color 0.3s;
+    }
+    .loc-input:focus { border-color: var(--blue); box-shadow: 0 4px 12px -4px rgba(129,140,248,0.35); }
+    .loc-input::placeholder { color: rgba(240,239,248,0.18); font-style: italic; }
+
+    /* Waiting card shown while other player responds */
+    .other-wait {
+      max-width: 420px; width: 100%;
+      border: 1px solid rgba(129,140,248,0.28);
+      padding: 2rem 2.2rem;
+      text-align: center;
+      box-shadow: 0 0 40px rgba(124,58,237,0.15);
+      animation: slideUp 0.4s ease forwards;
+    }
+    .ow-your-label { font-size: 0.6rem; letter-spacing: 0.28em; text-transform: uppercase; color: var(--blue); margin-bottom: 0.3rem; }
+    .ow-your-word  { font-size: 1.6rem; color: var(--fg); margin-bottom: 1.8rem; }
+    .ow-divider    { border: none; border-top: 1px solid rgba(129,140,248,0.15); margin-bottom: 1.6rem; }
+    .ow-name       { font-size: 0.65rem; letter-spacing: 0.28em; text-transform: uppercase; color: #a78bfa; margin-bottom: 0.6rem; }
+    .ow-typing     { font-size: 0.88rem; color: var(--fg-dim); font-style: italic; }
+    .ow-dots       { color: var(--blue); letter-spacing: 0.15em; }
+
+    /* ---- ADULT FINAL REVEAL ---- */
+    .adult-reveal { width: 100%; max-width: 680px; text-align: center; }
+    .adult-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;
+      max-height: 55vh; overflow-y: auto; padding-right: 4px;
+      margin-bottom: 1.5rem;
+    }
+    .adult-col { display: flex; flex-direction: column; gap: 0.7rem; }
+    .adult-col-hd {
+      font-size: 0.6rem; letter-spacing: 0.28em; text-transform: uppercase;
+      color: var(--blue);
+      padding-bottom: 0.4rem;
+      border-bottom: 1px solid rgba(129,140,248,0.2);
+    }
+    .adult-item {
+      border: 1px solid rgba(129,140,248,0.14); padding: 0.75rem 0.9rem;
+      animation: slideUp 0.4s ease forwards;
+    }
+    .adult-loc-label { font-size: 0.6rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--fg-dim); margin-bottom: 0.2rem; }
+    .adult-word { font-size: 1.05rem; color: var(--fg); }
+
+    /* ---- COUNTDOWN ---- */
+    #countdown-num {
+      font-size: clamp(5rem, 22vw, 10rem);
+      color: var(--blue);
+      text-shadow: 0 0 60px var(--blue-glow), 0 0 130px var(--purple-glow);
+      font-weight: 200; letter-spacing: -0.02em;
+      animation: popIn 0.8s ease;
+    }
+    @keyframes popIn {
+      from { transform: scale(1.6); opacity: 0; }
+      to   { transform: scale(1);   opacity: 1; }
+    }
+    .countdown-label {
+      font-size: clamp(0.85rem, 2vw, 1rem);
+      color: var(--fg-dim); letter-spacing: 0.14em;
+      text-align: center; margin-bottom: 2.5rem;
+    }
+
+    /* ---- CAMERA ---- */
+    #cam-video {
+      width: min(380px, 78vw);
+      height: min(380px, 78vw);
+      object-fit: cover; border-radius: 50%;
+      transform: scaleX(-1);
+      border: 1px solid rgba(129,140,248,0.5);
+      box-shadow: 0 0 70px var(--blue-glow), 0 0 140px var(--purple-glow);
+      animation: camglow 2.5s ease-in-out infinite;
+    }
+    @keyframes camglow {
+      0%,100% { box-shadow: 0 0 70px var(--blue-glow), 0 0 140px var(--purple-glow); }
+      50%      { box-shadow: 0 0 110px rgba(129,140,248,0.7), 0 0 200px rgba(124,58,237,0.5); }
+    }
+    .cam-msg { margin-top: 2rem; text-align: center; }
+    .cam-msg h2 {
+      font-size: clamp(0.95rem, 2.5vw, 1.35rem);
+      font-weight: normal; color: var(--blue);
+      text-shadow: 0 0 18px var(--blue-glow);
+      letter-spacing: 0.08em; margin-bottom: 0.4rem;
+    }
+    .cam-msg p { font-size: 0.78rem; color: var(--fg-dim); letter-spacing: 0.1em; }
+    .cam-denied { font-size: 0.88rem; color: var(--fg-dim); max-width: 360px; line-height: 1.7; text-align: center; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 3px; }
+    ::-webkit-scrollbar-thumb { background: rgba(129,140,248,0.3); border-radius: 2px; }
+  </style>
+</head>
+<body>
+
+<!-- Flash overlay for transitions -->
+<div id="flash"></div>
+
+<!-- ================================================
+     STATE 1 — NOBODY ONLINE
+================================================ -->
+<div id="s-nobody" class="screen">
+
+  <div class="slideshow">
+    <div class="slide-frame"></div>
+
+    <div class="slide on">
+      <div class="slide-photo p1">
+        <div class="fig fig-1"></div>
+      </div>
+      <div class="slide-caption">47 minutes ago — this square</div>
+    </div>
+
+    <div class="slide">
+      <div class="slide-photo p2">
+        <div class="fig fig-2"></div>
+        <div class="fig fig-2b"></div>
+      </div>
+      <div class="slide-caption">1 hour ago — right here</div>
+    </div>
+
+    <div class="slide">
+      <div class="slide-photo p3">
+        <div class="fig fig-1" style="left:52%"></div>
+      </div>
+      <div class="slide-caption">2 hours ago — this spot</div>
+    </div>
+
+    <div class="slide">
+      <div class="slide-photo p4">
+        <div class="fig fig-3"></div>
+      </div>
+      <div class="slide-caption">3 hours ago — same place</div>
+    </div>
+
+    <div class="slide">
+      <div class="slide-photo p5">
+        <div class="fig fig-2" style="left:41%"></div>
+        <div class="fig fig-2b" style="left:57%"></div>
+      </div>
+      <div class="slide-caption">earlier today — where you are standing</div>
+    </div>
+  </div>
+
+  <div class="nobody-text">
+    <h1>No one is here right now —<br>but someone was.</h1>
+  </div>
+  <div class="nobody-tag">These people stood exactly where you are standing now.</div>
+
+  <button class="enter-btn" onclick="goOnline()">Someone just arrived — enter</button>
+</div>
+
+<!-- ================================================
+     STATE 2 — SOMEONE ONLINE
+================================================ -->
+<div id="s-online" class="screen out">
+
+  <!-- WELCOME: computer player intro -->
+  <div id="sub-welcome" class="sub on">
+    <div class="glow-h">Someone is here.</div>
+    <div class="glow-sub">You are not alone in this space tonight.</div>
+    <div class="player-card">
+      <div class="p-district" id="p-district">— district —</div>
+      <div class="p-name"    id="p-name">…</div>
+      <div class="p-intro"   id="p-intro">"…"</div>
+    </div>
+    <button class="btn" onclick="show('sub-age')">Continue →</button>
+  </div>
+
+  <!-- AGE SELECTION -->
+  <div id="sub-age" class="sub">
+    <div class="glow-h">Who are you?</div>
+    <div class="glow-sub">Choose your age group to begin</div>
+    <div class="age-list">
+      <button class="age-btn" onclick="startGame('child')">
+        <span>Child</span><span class="age-tag">Under 12</span>
+      </button>
+      <button class="age-btn" onclick="startGame('teen')">
+        <span>Teen</span><span class="age-tag">13 – 17</span>
+      </button>
+      <button class="age-btn" onclick="startGame('adult')">
+        <span>Adult</span><span class="age-tag">18 and older</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- GAME -->
+  <div id="s-game" class="sub">
+    <div class="game-label" id="game-label">Would You Rather — Wolfsburg Edition</div>
+
+    <!-- WYR (child / teen) -->
+    <div id="wyr" class="q-card">
+      <div class="q-prog" id="q-prog">Question 1 of 5</div>
+      <div class="q-text" id="q-text">…</div>
+      <div class="wyr-opts" id="wyr-opts">
+        <button class="wyr-opt" id="opt-a" onclick="pick('A')">A</button>
+        <div class="wyr-div">or</div>
+        <button class="wyr-opt" id="opt-b" onclick="pick('B')">B</button>
+      </div>
+      <div class="waiting hidden" id="wyr-wait">
+        Waiting for <span id="wname">…</span><span id="wdots">...</span>
+      </div>
+      <div class="reveal-wrap" id="reveal">
+        <div class="reveal-row">
+          <div class="rc you">
+            <div class="rl you">You answered</div>
+            <div class="ra" id="rev-you">—</div>
+          </div>
+          <div class="rc them">
+            <div class="rl them" id="rev-them-label">They answered</div>
+            <div class="ra" id="rev-them">—</div>
+          </div>
+        </div>
+        <div class="insight" id="insight">—</div>
+        <button class="btn" id="next-btn" onclick="nextQ()" style="align-self:center">Next →</button>
+      </div>
+    </div>
+
+    <!-- ADULT -->
+    <div id="adult" class="hidden">
+
+      <!-- State A: ask the user -->
+      <div id="adult-ask" class="loc-card">
+        <div class="q-prog" id="adult-prog">Location 1 of 5</div>
+        <div class="loc-name"   id="adult-loc">Volkswagen Factory</div>
+        <div class="loc-prompt" id="adult-prompt">One word, a feeling, or a memory.</div>
+        <input
+          type="text"
+          class="loc-input"
+          id="adult-input"
+          placeholder="what comes to mind…"
+          maxlength="60"
+          onkeydown="if(event.key==='Enter') submitAdult()"
+        />
+        <br>
+        <button class="btn" id="adult-btn" onclick="submitAdult()" style="margin-top:1.5rem">Confirm →</button>
+      </div>
+
+      <!-- State B: waiting for other player to respond -->
+      <div id="adult-waiting" class="hidden">
+        <div class="other-wait">
+          <div class="ow-your-label">You said</div>
+          <div class="ow-your-word" id="ow-word">—</div>
+          <hr class="ow-divider">
+          <div class="ow-name" id="ow-name">— · —</div>
+          <div class="ow-typing">is reflecting<span class="ow-dots" id="ow-dots">...</span></div>
+        </div>
+      </div>
+
+      <!-- Final reveal -->
+      <div id="adult-rev" class="adult-reveal hidden">
+        <div class="glow-h" style="font-size:1.4rem;margin-bottom:0.35rem">Two visions of the same city.</div>
+        <div class="glow-sub" style="margin-bottom:1.5rem">How differently — or similarly — you experience Wolfsburg.</div>
+        <div class="adult-grid" id="adult-grid"></div>
+        <button class="btn" onclick="startCountdown()">Continue →</button>
+      </div>
+    </div>
+  </div><!-- /s-game -->
+
+  <!-- COUNTDOWN -->
+  <div id="sub-countdown" class="sub">
+    <div class="countdown-label">Your neighbor is about to be revealed.</div>
+    <div id="countdown-num">3</div>
+  </div>
+
+  <!-- CAMERA REVEAL -->
+  <div id="sub-camera" class="sub">
+    <video id="cam-video" autoplay playsinline muted></video>
+    <div class="cam-denied hidden" id="cam-denied">
+      <p>Camera access was not granted.<br>But you were here — and that matters.</p>
+    </div>
+    <div class="cam-msg">
+      <h2>This is who was playing with you.</h2>
+      <p>You were never alone in this city.</p>
+    </div>
+    <button class="btn" onclick="reset()" style="margin-top:2.2rem;color:var(--fg-dim)">Play again ↺</button>
+  </div>
+
+</div><!-- /s-online -->
+
+<script>
+  // ============================================
+  // DATA
+  // ============================================
+  const PLAYERS = [
+    { name:"Alex",   district:"Fallersleben", intro:"I grew up near the old Schloss. This city is quieter than people think — but full of stories, if you look." },
+    { name:"Maria",  district:"Detmerode",    intro:"Third generation Wolfsburger. I've watched the city change from factory rows to green parks. Still changing." },
+    { name:"Klaus",  district:"Vorsfelde",    intro:"Moved here twenty years ago for the factory. Stayed for everything else. Still learning what this city really is." },
+    { name:"Fatima", district:"Laagberg",     intro:"Arrived here five years ago. Wolfsburg surprised me — I expected industry and found trees and canals." },
+    { name:"Thomas", district:"Stadtmitte",   intro:"Born in the city center. I know every corner — and still feel like a stranger here sometimes." }
+  ];
+
+  const CHILD_QS = [
+    { q:"Would you rather…",
+      a:"Play in Allerpark all afternoon",
+      b:"Explore the Volkswagen factory museum",
+      same:"You both chose the same — maybe you'd have a great day together in Wolfsburg!",
+      diff:"One loves the park, the other loves machines. Wolfsburg has both.",
+      cpu:["A","B","A","B","A"] },
+    { q:"Would you rather…",
+      a:"Have more playgrounds in your street",
+      b:"Have an ice cream shop on every corner",
+      same:"Identical taste! Two kids who agree on what a good city needs.",
+      diff:"One wants to play, one wants sweets — why not both?",
+      cpu:["B","A","B","A","B"] },
+    { q:"Wolfsburg is more fun in…",
+      a:"Summer",
+      b:"Winter",
+      same:"You agree on the season! Maybe you're the same kind of Wolfsburg kid.",
+      diff:"Summer vs winter — you experience the same city in completely different ways.",
+      cpu:["A","A","B","A","B"] },
+    { q:"Would you rather…",
+      a:"Bike along the Mittellandkanal all day",
+      b:"Explore the Stadtpark with friends",
+      same:"Both adventurers! You'd make great exploring partners.",
+      diff:"One prefers water routes, the other open parks — different maps of the same city.",
+      cpu:["B","A","A","B","A"] },
+    { q:"If you could add one thing to Wolfsburg…",
+      a:"A giant water park",
+      b:"A huge trampoline park",
+      same:"You've got the same dream for this city! Someone start the petition.",
+      diff:"Water vs jumps — together you'd design the ultimate Wolfsburg day.",
+      cpu:["A","B","B","A","A"] }
+  ];
+
+  const TEEN_QS = [
+    { q:"Would you rather…",
+      a:"Have a skatepark in your district",
+      b:"Have a cinema in your district",
+      same:"Same vision for the neighborhood — maybe you're from similar parts of the city.",
+      diff:"Outdoor vs indoor culture — two different ideas of what a district actually needs.",
+      cpu:["B","A","B","A","B"] },
+    { q:"Wolfsburg is more…",
+      a:"A car city",
+      b:"A park city",
+      same:"You read this city the same way. That says something about where you come from.",
+      diff:"One sees the factory, the other sees the green. Same city, completely different lens.",
+      cpu:["A","A","B","B","A"] },
+    { q:"Your district needs most…",
+      a:"Better public transport",
+      b:"More cultural spaces",
+      same:"You both see the same gap. Maybe it's worth actually talking about.",
+      diff:"Infrastructure vs culture — both real needs, both underserved.",
+      cpu:["A","B","A","A","B"] },
+    { q:"Would you rather Wolfsburg had more…",
+      a:"Street art and murals",
+      b:"Nature and wildlife areas",
+      same:"Art or nature — you both want the city to feel more alive.",
+      diff:"One wants color, the other wants green. Both are missing in different districts.",
+      cpu:["B","A","A","B","B"] },
+    { q:"Would you rather redesign…",
+      a:"The area around the main train station",
+      b:"The Nordkopf waterfront area",
+      same:"Same target — you both feel that area could be so much better.",
+      diff:"Two different zones, both with potential. Your districts probably sit near one of them.",
+      cpu:["A","B","B","A","A"] }
+  ];
+
+  const ADULT_LOCS = [
+    { name:"Volkswagen Factory",  prompt:"One word, a feeling, or a memory." },
+    { name:"Allerpark",           prompt:"What does this place mean to you?" },
+    { name:"Phaeno Science Center",prompt:"A word. An image. An emotion." },
+    { name:"Nordkopf",            prompt:"What feeling does this place give you?" },
+    { name:"Your Home District",  prompt:"What defines where you live?" }
+  ];
+
+  const ADULT_CPU = {
+    Fallersleben: ["foundation","early mornings","wonder","forgotten","roots"],
+    Detmerode:    ["noise","summer afternoons","curious","in-between","mine"],
+    Vorsfelde:    ["distance","Sunday walks","strange","open","familiar"],
+    Laagberg:     ["arrival","hope","unexpected","becoming","chosen"],
+    Stadtmitte:   ["concrete","memory","awe","changing","still here"]
+  };
+
+  // ============================================
+  // STATE
+  // ============================================
+  let player = null;
+  let ageGroup = null;
+  let questions = [];
+  let qIndex = 0;
+  let picked = null;
+  let adultAnswers = [];
+  let dotsTimer = null;
+
+  // ============================================
+  // SLIDESHOW
+  // ============================================
+  const slides = document.querySelectorAll('.slide');
+  let slideIdx = 0;
+
+  setInterval(() => {
+    slides[slideIdx].classList.remove('on');
+    slideIdx = (slideIdx + 1) % slides.length;
+    slides[slideIdx].classList.add('on');
+  }, 4200);
+
+  // ============================================
+  // TRANSITION: NOBODY → ONLINE
+  // ============================================
+  function goOnline() {
+    fade(() => {
+      document.getElementById('s-nobody').classList.add('out');
+      document.getElementById('s-online').classList.remove('out');
+
+      player = PLAYERS[Math.floor(Math.random() * PLAYERS.length)];
+      document.getElementById('p-district').textContent = `— ${player.district} —`;
+      document.getElementById('p-name').textContent     = player.name;
+      document.getElementById('p-intro').textContent    = `"${player.intro}"`;
+      document.getElementById('wname').textContent      = player.name;
+      document.getElementById('ow-name').textContent    = `${player.name} · ${player.district}`;
+      document.getElementById('rev-them-label').textContent = `${player.name} answered`;
+
+      showOnly('sub-welcome');
+    });
+  }
+
+  // ============================================
+  // SUB-SCREEN ROUTING
+  // ============================================
+  function show(id) { showOnly(id); }
+
+  function showOnly(id) {
+    document.querySelectorAll('.sub').forEach(s => s.classList.remove('on'));
+    document.getElementById(id).classList.add('on');
+  }
+
+  function startGame(age) {
+    ageGroup = age;
+    qIndex = 0; picked = null; adultAnswers = [];
+
+    if (age === 'child') {
+      questions = CHILD_QS;
+      document.getElementById('game-label').textContent = 'Would You Rather — Wolfsburg Edition';
+      document.getElementById('wyr').classList.remove('hidden');
+      document.getElementById('adult').classList.add('hidden');
+      loadQ();
+    } else if (age === 'teen') {
+      questions = TEEN_QS;
+      document.getElementById('game-label').textContent = 'Would You Rather — Wolfsburg Edition';
+      document.getElementById('wyr').classList.remove('hidden');
+      document.getElementById('adult').classList.add('hidden');
+      loadQ();
+    } else {
+      document.getElementById('game-label').textContent = 'My Wolfsburg';
+      document.getElementById('wyr').classList.add('hidden');
+      document.getElementById('adult').classList.remove('hidden');
+      document.getElementById('adult-ask').classList.remove('hidden');
+      document.getElementById('adult-waiting').classList.add('hidden');
+      document.getElementById('adult-rev').classList.add('hidden');
+      loadLoc();
+    }
+
+    showOnly('s-game');
+  }
+
+  // ============================================
+  // WYR GAME
+  // ============================================
+  function loadQ() {
+    const q = questions[qIndex];
+    document.getElementById('q-prog').textContent  = `Question ${qIndex + 1} of ${questions.length}`;
+    document.getElementById('q-text').textContent  = q.q;
+    document.getElementById('opt-a').textContent   = q.a;
+    document.getElementById('opt-b').textContent   = q.b;
+    document.getElementById('opt-a').className     = 'wyr-opt';
+    document.getElementById('opt-b').className     = 'wyr-opt';
+    document.getElementById('wyr-wait').classList.add('hidden');
+    document.getElementById('reveal').classList.remove('show');
+    document.getElementById('insight').classList.remove('show');
+    document.getElementById('insight').textContent = '—';
+    picked = null;
+    clearDots();
+  }
+
+  function pick(choice) {
+    if (picked) return;
+    picked = choice;
+    document.getElementById('opt-a').classList.add('locked');
+    document.getElementById('opt-b').classList.add('locked');
+    document.getElementById(choice === 'A' ? 'opt-a' : 'opt-b').classList.add('chosen');
+    document.getElementById('wyr-wait').classList.remove('hidden');
+    startDots('wdots');
+
+    const delay = 1600 + Math.random() * 2600;
+    setTimeout(revealQ, delay);
+  }
+
+  function revealQ() {
+    clearDots();
+    const q = questions[qIndex];
+    const cpuChoice = q.cpu[Math.min(qIndex, q.cpu.length - 1)];
+    const youText  = picked    === 'A' ? q.a : q.b;
+    const themText = cpuChoice === 'A' ? q.a : q.b;
+
+    document.getElementById('rev-you').textContent  = youText;
+    document.getElementById('rev-them').textContent = themText;
+    document.getElementById('insight').textContent  = `"${picked === cpuChoice ? q.same : q.diff}"`;
+    document.getElementById('wyr-wait').classList.add('hidden');
+    document.getElementById('reveal').classList.add('show');
+    document.getElementById('next-btn').textContent =
+      qIndex >= questions.length - 1 ? 'Finish →' : 'Next →';
+
+    setTimeout(() => document.getElementById('insight').classList.add('show'), 100);
+  }
+
+  function nextQ() {
+    qIndex++;
+    if (qIndex >= questions.length) {
+      startCountdown();
+    } else {
+      loadQ();
+    }
+  }
+
+  // ============================================
+  // ADULT GAME
+  // ============================================
+  function loadLoc() {
+    const loc = ADULT_LOCS[qIndex];
+    document.getElementById('adult-prog').textContent   = `Location ${qIndex + 1} of ${ADULT_LOCS.length}`;
+    document.getElementById('adult-loc').textContent    = loc.name;
+    document.getElementById('adult-prompt').textContent = loc.prompt;
+    document.getElementById('adult-input').value        = '';
+    document.getElementById('adult-btn').disabled       = false;
+    document.getElementById('adult-ask').classList.remove('hidden');
+    document.getElementById('adult-waiting').classList.add('hidden');
+    clearDots();
+    setTimeout(() => document.getElementById('adult-input').focus(), 100);
+  }
+
+  function submitAdult() {
+    const val = document.getElementById('adult-input').value.trim();
+    if (!val) return;
+
+    adultAnswers.push({ loc: ADULT_LOCS[qIndex].name, word: val });
+
+    // Show the "other player responding" card
+    document.getElementById('ow-word').textContent = val;
+    document.getElementById('adult-ask').classList.add('hidden');
+    document.getElementById('adult-waiting').classList.remove('hidden');
+    startDots('ow-dots');
+
+    const delay = 2200 + Math.random() * 3000;
+    setTimeout(() => {
+      clearDots();
+      qIndex++;
+      if (qIndex >= ADULT_LOCS.length) {
+        buildAdultReveal();
+      } else {
+        loadLoc();
+      }
+    }, delay);
+  }
+
+  function buildAdultReveal() {
+    const cpuWords = ADULT_CPU[player.district] || ADULT_CPU['Stadtmitte'];
+    const grid     = document.getElementById('adult-grid');
+    grid.innerHTML = '';
+
+    const youCol  = document.createElement('div');
+    youCol.className = 'adult-col';
+    youCol.innerHTML = `<div class="adult-col-hd">You</div>`;
+
+    const themCol = document.createElement('div');
+    themCol.className = 'adult-col';
+    themCol.innerHTML = `<div class="adult-col-hd">${player.name} · ${player.district}</div>`;
+
+    adultAnswers.forEach((a, i) => {
+      const y = document.createElement('div');
+      y.className = 'adult-item';
+      y.style.animationDelay = `${i * 0.08}s`;
+      y.innerHTML = `<div class="adult-loc-label">${a.loc}</div><div class="adult-word">${a.word}</div>`;
+      youCol.appendChild(y);
+
+      const t = document.createElement('div');
+      t.className = 'adult-item';
+      t.style.animationDelay = `${i * 0.08 + 0.04}s`;
+      t.innerHTML = `<div class="adult-loc-label">${a.loc}</div><div class="adult-word">${cpuWords[i] || '…'}</div>`;
+      themCol.appendChild(t);
+    });
+
+    grid.appendChild(youCol);
+    grid.appendChild(themCol);
+
+    document.getElementById('adult-waiting').classList.add('hidden');
+    document.getElementById('adult-rev').classList.remove('hidden');
+  }
+
+  // ============================================
+  // COUNTDOWN
+  // ============================================
+  function startCountdown() {
+    showOnly('sub-countdown');
+    let n = 3;
+    const el = document.getElementById('countdown-num');
+    el.textContent = n;
+
+    const t = setInterval(() => {
+      n--;
+      if (n <= 0) {
+        clearInterval(t);
+        openCamera();
+      } else {
+        el.style.animation = 'none';
+        void el.offsetWidth;
+        el.style.animation = 'popIn 0.8s ease';
+        el.textContent = n;
+      }
+    }, 1300);
+  }
+
+  // ============================================
+  // CAMERA
+  // ============================================
+  async function openCamera() {
+    showOnly('sub-camera');
+    const video   = document.getElementById('cam-video');
+    const denied  = document.getElementById('cam-denied');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode:'user' }, audio: false });
+      video.srcObject = stream;
+      video.classList.remove('hidden');
+      denied.classList.add('hidden');
+    } catch (e) {
+      video.classList.add('hidden');
+      denied.classList.remove('hidden');
+    }
+  }
+
+  // ============================================
+  // RESET
+  // ============================================
+  function reset() {
+    const video = document.getElementById('cam-video');
+    if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+    video.classList.remove('hidden');
+    document.getElementById('cam-denied').classList.add('hidden');
+    qIndex = 0; picked = null; adultAnswers = []; ageGroup = null;
+    document.getElementById('adult-ask').classList.remove('hidden');
+    document.getElementById('adult-waiting').classList.add('hidden');
+    document.getElementById('adult-rev').classList.add('hidden');
+    clearDots();
+
+    fade(() => {
+      document.getElementById('s-online').classList.add('out');
+      document.getElementById('s-nobody').classList.remove('out');
+      showOnly('sub-welcome');
+    });
+  }
+
+  // ============================================
+  // HELPERS
+  // ============================================
+  function fade(cb) {
+    const f = document.getElementById('flash');
+    f.classList.add('on');
+    setTimeout(() => { cb(); f.classList.remove('on'); }, 700);
+  }
+
+  function startDots(id) {
+    let n = 0;
+    dotsTimer = setInterval(() => {
+      n = (n % 3) + 1;
+      const el = document.getElementById(id);
+      if (el) el.textContent = '.'.repeat(n);
+    }, 380);
+  }
+
+  function clearDots() {
+    if (dotsTimer) { clearInterval(dotsTimer); dotsTimer = null; }
+  }
+</script>
+</body>
+</html>
